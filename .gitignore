@@ -1,0 +1,29 @@
+# Système / éditeurs
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Dépendances et sorties locales éventuelles
+node_modules/
+dist/
+coverage/
+*.zip
+
+# Journaux et fichiers temporaires
+*.log
+*.tmp
+*.swp
+*~
+
+# Secrets / configuration locale
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Outils d'assistance locaux : ne jamais versionner leurs états/authentifications
+.codex/
+.openai/
+.chatgpt/

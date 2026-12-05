@@ -33,7 +33,7 @@ jobs:
           set -euo pipefail
           VERSION="${{ steps.version.outputs.version }}"
           mkdir -p dist
-          zip -qr "dist/pf1-settlements-v${VERSION}.zip"             module.json README.md scripts styles templates lang
+          zip -qr "dist/pf1-settlements-v${VERSION}.zip"             module.json README.md AGENTS.md CHANGELOG.md docs scripts styles templates lang
 
       - name: Create or update GitHub release
         env:

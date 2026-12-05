@@ -1,0 +1,97 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Check JavaScript syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          for file in scripts/*.mjs; do
+            node --check "$file"
+          done
+
+      - name: Validate JSON and manifest consistency
+        shell: bash
+        run: |
+          set -euo pipefail
+          node <<'NODE'
+          const fs = require("fs");
+          const moduleJson = JSON.parse(fs.readFileSync("module.json", "utf8"));
+          JSON.parse(fs.readFileSync("lang/fr.json", "utf8"));
+
+          const expected = `/releases/download/v${moduleJson.version}/pf1-settlements-v${moduleJson.version}.zip`;
+          if (!moduleJson.download?.endsWith(expected)) {
+            throw new Error(`module.json download incohérent: attendu suffixe ${expected}`);
+          }
+          if (moduleJson.id !== "pf1-settlements") {
+            throw new Error("module.json id inattendu");
+          }
+          if (moduleJson.compatibility?.minimum !== "13") {
+            throw new Error("Foundry minimum doit rester 13 sauf décision documentée");
+          }
+          console.log("Manifest OK:", moduleJson.version);
+          NODE
+
+      - name: Validate persistent documentation
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 <<'PY'
+          from pathlib import Path
+          import re
+
+          required = [
+              "AGENTS.md", "README.md", "CHANGELOG.md", ".gitignore",
+              "docs/INDEX.md", "docs/MEMORY.md", "docs/ARCHITECTURE.md",
+              "docs/DECISIONS.md", "docs/ROADMAP.md", "docs/STATUS.md",
+              "docs/KNOWN_ISSUES.md", "docs/REQUIREMENTS.md",
+              "docs/CONVENTIONS.md", "docs/DEVELOPMENT.md",
+              "docs/TESTING.md", "docs/HANDOVER.md",
+          ]
+          missing = [p for p in required if not Path(p).is_file()]
+          if missing:
+              raise SystemExit(f"Documentation manquante: {missing}")
+
+          link_re = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
+          broken = []
+          for md in [Path("AGENTS.md"), Path("README.md"), Path("CHANGELOG.md"), *Path("docs").glob("*.md")]:
+              text = md.read_text(encoding="utf-8")
+              for target in link_re.findall(text):
+                  if target.startswith(("http://", "https://", "mailto:", "#")):
+                      continue
+                  target = target.split("#", 1)[0]
+                  if not target:
+                      continue
+                  if not (md.parent / target).resolve().exists():
+                      broken.append(f"{md}: {target}")
+          if broken:
+              raise SystemExit("Liens Markdown locaux cassés:\n" + "\n".join(broken))
+          print("Documentation persistante OK")
+          PY
+
+      - name: Build and verify release archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="$(node -p "require('./module.json').version")"
+          zip -qr "/tmp/pf1-settlements-v${VERSION}.zip"             module.json README.md AGENTS.md CHANGELOG.md docs scripts styles templates lang
+          unzip -t "/tmp/pf1-settlements-v${VERSION}.zip"
